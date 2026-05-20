@@ -1,0 +1,498 @@
+﻿@page "/"
+@using GasCalculatorApi.Models
+@using System.Net.Http.Json
+@inject HttpClient Http
+@rendermode InteractiveServer
+
+<PageTitle>Расчет смеси</PageTitle>
+
+<div class="container">
+    <div class="card shadow-sm mt-4">
+        <div class="card-header bg-dark text-white">
+            <h2 class="h5 mb-0">Калькулятор газовой смеси</h2>
+        </div>
+        <div class="card-body">
+
+            <div class="d-flex gap-2 mb-4">
+                
+                <button class="btn btn-primary" @onclick="ToggleManualInput">
+                    Ввести свои значения
+                </button>
+
+                <button class="btn btn-primary" @onclick="ToggleAddComponent">
+                    Добавить новый газ
+                </button>
+                <button class="btn btn-primary" @onclick="ToggleMixtureList">
+                    Вывести старые расчёты для смесей
+                </button>
+            </div>
+
+            @if (showList)
+            {
+                <div class="card card-body bg-light mb-3" style="max-width: 500px;">
+                    <label class="form-label fw-bold">Выберите смесь из базы данных:</label>
+                    <select class="form-select mb-3" @bind="selectedMixtureId">
+                        <option value="0"> Выберите смесь из списка </option>
+                        @if (mixtures != null)
+                        {
+                            @foreach (var mix in mixtures)
+                            {
+                                <option value="@mix.Id">@mix.Name</option>
+                            }
+                        }
+                    </select>
+                    <button class="btn btn-primary" @onclick="CalculateFromDb">
+                        Рассчитать
+                    </button>
+                </div>
+            }
+
+            @if (showManualInput)
+            {
+                <div class="card card-body bg-light mb-3" style="max-width: 650px;">
+
+                    <div class="mb-3 d-flex align-items-center gap-2">
+                        <span class="fw-bold text-muted" style="min-width: 40px;">Из:</span>
+                        <select class="form-select form-select-sm" style="max-width: 300px;" value="@inputUnitType" @onchange="OnInputUnitChanged">
+                            <option value="Molar">Молярная доля</option>
+                            <option value="Volume">Объемная доля</option>
+                            <option value="Mass">Массовая доля</option>
+                            <option value="Concentration">Массовая концентрация (мг/м³)</option>
+                        </select>
+                    </div>
+
+                    <label class="form-label fw-bold text-primary mb-2">1. Выберите балансовый газ (Остаток):</label>
+                    <div class="row g-2 mb-4 align-items-center">
+                        <div class="col-md-6">
+                            <select class="form-select form-select-sm" @bind="balanceGasId">
+                                <option value="0"> Выберите балансовый газ </option>
+                                @if (availableGases != null)
+                                {
+                                    @foreach (var gas in availableGases)
+                                    {
+                                        <option value="@gas.Id">@gas.Name (M: @gas.M, Z: @gas.Z)</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <label class="form-label fw-bold text-secondary mb-2">2. Компоненты примесей:</label>
+
+                    <div class="row g-2 mb-1 text-muted small fw-bold">
+                        <div class="col-md-5 ps-2">Компонент</div>
+                        <div class="col-md-5 ps-2">Номинал </div>
+                        <div class="col-md-2 text-center"></div>
+                    </div>
+
+                    @foreach (var item in manualItems)
+                    {
+                        <div class="row g-2 mb-2 align-items-center">
+                            <div class="col-md-5">
+                                <select class="form-select form-select-sm" @bind="item.SelectedGasId">
+                                    <option value="0"> Выберите газ </option>
+                                    @if (availableGases != null)
+                                    {
+                                        @foreach (var gas in availableGases)
+                                        {
+                                            <option value="@gas.Id">@gas.Name (M: @gas.M, Z: @gas.Z)</option>
+                                        }
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <input type="number" min="0" step="any" class="form-control form-control-sm" placeholder="Введите значение" @bind="item.Nominal" />
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-danger btn-sm w-100" style="font-size: 0.75rem;" @onclick="() => RemoveComponentRow(item)">Удалить</button>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="d-flex gap-2 mt-3 mb-3">
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="AddComponentRow">
+                            + Добавить компонент
+                        </button>
+                        <button class="btn btn-primary" @onclick="CalculateManual">
+                            Рассчитать
+                        </button>
+                    </div>
+
+                    @if (results != null && !showSaveDbFields)
+                    {
+                        <div class="border-top pt-3 text-center">
+                            <button class="btn btn-primary btn-sm" @onclick="OpenSaveDbFields">
+                                Добавить эту смесь в БД
+                            </button>
+                        </div>
+                    }
+
+                    @if (showSaveDbFields)
+                    {
+                        <div class="border-top pt-3 mt-2">
+                            <label class="form-label fw-bold text-success small mb-2">Параметры сохранения в базу данных:</label>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-4">
+                                    <label class="text-muted small">Название смеси:</label>
+                                    <input type="text" class="form-control form-control-sm" placeholder="Введите название" @bind="newMixtureName" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="text-muted small">Давление:</label>
+                                    <input type="number" min="0" step="any" class="form-control form-control-sm" placeholder="110" @bind="newMixturePressure" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="text-muted small">Объем:</label>
+                                    <input type="number" min="0" step="any" class="form-control form-control-sm" placeholder="10" @bind="newMixtureVolume" />
+                                </div>
+                                <div class="col-md-2">
+                                    <button class="btn btn-success btn-sm w-100" @onclick="SaveCalculatedMixtureToDb">
+                                        Сохранить
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (showAddComponent)
+            {
+                <div class="card card-body bg-light mb-3" style="max-width: 500px;">
+                    <label class="form-label fw-bold text-success mb-2">Параметры нового компонента:</label>
+                    <div class="mb-2">
+                        <label class="text-muted small">Название газа:</label>
+                        <input type="text" class="form-control form-control-sm" placeholder="Например, He" @bind="newGasName" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="text-muted small">Молярная масса M:</label>
+                        <input type="number" min="0" step="any" class="form-control form-control-sm" placeholder="Введите M" @bind="newGasM" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="text-muted small">Коэффициент сжимаемости Z:</label>
+                        <input type="number" min="0" step="any" class="form-control form-control-sm" placeholder="Введите Z" @bind="newGasZ" />
+                    </div>
+                    <button class="btn btn-primary" @onclick="SaveNewGasToDb">
+                        Сохранить газ
+                    </button>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger py-2 mb-3" role="alert" style="max-width: 500px;">
+                    @errorMessage
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="alert alert-success py-2 mb-3" role="alert" style="max-width: 500px;">
+                    @successMessage
+                </div>
+            }
+
+            @if (results != null)
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover table-bordered">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Компонент</th>
+                                <th>Молярная доля</th>
+                                <th>Массовая доля</th>
+                                <th>Объемная доля</th>
+                                <th>Массовая концентрация</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var res in results)
+                            {
+                                <tr class="@(res.IsBalanceGas ? "table-info" : "")">
+                                    <td>@(res.IsBalanceGas ? $"{res.Name} (Баланс)" : res.Name)</td>
+                                    <td>@res.MolarFraction.ToString("F6")</td>
+                                    <td>@res.MassFraction.ToString("F6")</td>
+                                    <td>@res.VolumeFraction.ToString("F6")</td>
+                                    <td>@res.MassConcentration.ToString("F0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<GasCalculationResult>? results;
+    private List<Mixture>? mixtures;
+    private List<Gas>? availableGases;
+
+    private int selectedMixtureId = 0;
+    private int balanceGasId = 0;
+    private bool showList = false;
+    private bool showManualInput = false;
+    private bool showSaveDbFields = false;
+    private bool showAddComponent = false; // Флаг видимости новой формы
+
+    private string inputUnitType = "Molar";
+
+    private string? errorMessage;
+    private string? successMessage;
+
+    private string newMixtureName = "";
+    private double newMixturePressure;
+    private double newMixtureVolume;
+
+    // Новые поля для связывания данных формы добавления газа
+    private string newGasName = "";
+    private double newGasM;
+    private double newGasZ;
+
+    private List<ManualComponentInput> manualItems = new() { new() };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMixturesFromApi();
+        await LoadAvailableGasesFromApi();
+    }
+
+    private async Task LoadMixturesFromApi()
+    {
+        try { mixtures = await Http.GetFromJsonAsync<List<Mixture>>("api/gascalculator/mixtures"); }
+        catch (Exception ex) { errorMessage = $"Не удалось загрузить список смесей: {ex.Message}"; }
+    }
+
+    private async Task LoadAvailableGasesFromApi()
+    {
+        try { availableGases = await Http.GetFromJsonAsync<List<Gas>>("api/gascalculator/gases"); }
+        catch (Exception ex) { errorMessage = $"Не удалось загрузить справочник газов: {ex.Message}"; }
+    }
+
+    private void ToggleMixtureList() { showList = !showList; showManualInput = false; showAddComponent = false; ResetFormState(); }
+    private void ToggleManualInput() { showManualInput = !showManualInput; showList = false; showAddComponent = false; ResetFormState(); }
+
+    // Метод переключения видимости для нового блока
+    private void ToggleAddComponent() { showAddComponent = !showAddComponent; showList = false; showManualInput = false; ResetFormState(); }
+
+    private void ResetFormState()
+    {
+        showSaveDbFields = false;
+        results = null;
+        balanceGasId = 0;
+        inputUnitType = "Molar";
+        manualItems = new() { new() };
+        newGasName = "";
+        newGasM = 0;
+        newGasZ = 0;
+        ClearMessages();
+    }
+
+    private void ClearMessages() { errorMessage = null; successMessage = null; }
+    private void AddComponentRow() => manualItems.Add(new ManualComponentInput());
+    private void RemoveComponentRow(ManualComponentInput item) => manualItems.Remove(item);
+    private void OpenSaveDbFields() { showSaveDbFields = true; ClearMessages(); }
+
+    private void OnInputUnitChanged(ChangeEventArgs e)
+    {
+        string newUnit = e.Value?.ToString() ?? "Molar";
+
+        if (results != null)
+        {
+            foreach (var item in manualItems)
+            {
+                var gasName = availableGases?.FirstOrDefault(g => g.Id == item.SelectedGasId)?.Name;
+                var res = results.FirstOrDefault(r => r.Name == gasName);
+                if (res != null)
+                {
+                    if (newUnit == "Molar") item.Nominal = res.MolarFraction;
+                    else if (newUnit == "Volume") item.Nominal = res.VolumeFraction;
+                    else if (newUnit == "Mass") item.Nominal = res.MassFraction;
+                    else if (newUnit == "Concentration") item.Nominal = res.MassConcentration;
+                }
+            }
+        }
+
+        inputUnitType = newUnit;
+    }
+
+    private async Task CalculateFromDb()
+    {
+        if (selectedMixtureId == 0) { errorMessage = "Смесь не выбрана"; results = null; return; }
+        ClearMessages();
+        try { results = await Http.GetFromJsonAsync<List<GasCalculationResult>>($"api/gascalculator/calculate/{selectedMixtureId}"); }
+        catch (Exception ex) { errorMessage = $"Ошибка при вызове API расчета: {ex.Message}"; results = null; }
+    }
+
+    private async Task SaveCalculatedMixtureToDb()
+    {
+        if (string.IsNullOrWhiteSpace(newMixtureName)) { errorMessage = "Ошибка: Название смеси не может быть пустым!"; return; }
+        if (newMixturePressure <= 0 || newMixtureVolume <= 0) { errorMessage = "Ошибка: Давление и Объем должны быть строго больше нуля!"; return; }
+        if (results == null || !results.Any()) { errorMessage = "Ошибка: Нет данных для сохранения."; return; }
+
+        try
+        {
+            var requestData = new { Name = newMixtureName, Pressure = newMixturePressure, Volume = newMixtureVolume, Components = results };
+            var response = await Http.PostAsJsonAsync("api/gascalculator/save-mixture", requestData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                newMixtureName = ""; newMixturePressure = 0; newMixtureVolume = 0;
+                showSaveDbFields = false; results = null; balanceGasId = 0;
+                manualItems = new() { new() };
+                errorMessage = null;
+                successMessage = "Смесь успешно передана через REST API и сохранена в базу данных!";
+                await LoadMixturesFromApi();
+            }
+            else { errorMessage = $"Сервер вернул ошибку: {response.ReasonPhrase}"; }
+        }
+        catch (Exception ex) { errorMessage = $"Ошибка сети при отправке данных: {ex.Message}"; }
+    }
+
+    // Твой новый метод отправки данных нового газа в API бэкенда
+    private async Task SaveNewGasToDb()
+    {
+        if (string.IsNullOrWhiteSpace(newGasName))
+        {
+            errorMessage = "Ошибка: Название компонента не может быть пустым!";
+            return;
+        }
+
+        if (newGasM <= 0 || newGasZ <= 0)
+        {
+            errorMessage = "Ошибка: Величины M и Z должны быть строго больше нуля!";
+            return;
+        }
+
+        try
+        {
+            var requestData = new { Name = newGasName, M = newGasM, Z = newGasZ };
+            var response = await Http.PostAsJsonAsync("api/gascalculator/save-gas", requestData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                newGasName = ""; newGasM = 0; newGasZ = 0;
+                showAddComponent = false;
+                errorMessage = null;
+                successMessage = "Новый компонент успешно добавлен в справочник газов базы данных!";
+
+                // Мгновенно обновляем локальный справочник компонентов для выпадающих списков
+                await LoadAvailableGasesFromApi();
+            }
+            else
+            {
+                errorMessage = $"Сервер не смог сохранить газ: {response.ReasonPhrase}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка сети при отправке компонента: {ex.Message}";
+        }
+    }
+
+    private void CalculateManual()
+    {
+        showSaveDbFields = false;
+        ClearMessages();
+
+        if (balanceGasId == 0) { errorMessage = "Выберите балансовый газ из списка"; results = null; return; }
+        if (manualItems.Any(i => i.SelectedGasId == 0)) { errorMessage = "Выберите газ для всех строк примесей"; results = null; return; }
+        if (manualItems.Any(i => i.Nominal < 0)) { errorMessage = "Номиналы газов не могут быть отрицательными!"; results = null; return; }
+
+        var selectedIds = manualItems.Select(i => i.SelectedGasId).ToList();
+        if (selectedIds.Count != selectedIds.Distinct().Count() || selectedIds.Contains(balanceGasId))
+        {
+            errorMessage = "Ошибка: Компоненты смеси не должны повторяться, включая балансовый газ!";
+            results = null;
+            return;
+        }
+
+        var balanceGasConstants = availableGases?.FirstOrDefault(g => g.Id == balanceGasId);
+        if (balanceGasConstants == null) return;
+
+        var rawInputs = new List<GasCalculationResult>();
+        foreach (var item in manualItems)
+        {
+            var gas = availableGases?.FirstOrDefault(g => g.Id == item.SelectedGasId);
+            if (gas == null) continue;
+            rawInputs.Add(new GasCalculationResult { Name = gas.Name, MolarMass = gas.M, Compressibility = gas.Z, MolarFraction = item.Nominal, IsBalanceGas = false });
+        }
+
+        double totalNominalImpurities = rawInputs.Sum(r => r.MolarFraction);
+        var localResults = new List<GasCalculationResult>();
+
+        if (inputUnitType == "Molar")
+        {
+            if (totalNominalImpurities >= 1.0) { errorMessage = "Сумма молярных долей примесей должна быть меньше 1.0"; results = null; return; }
+            localResults.AddRange(rawInputs);
+            localResults.Add(new GasCalculationResult { Name = balanceGasConstants.Name, MolarMass = balanceGasConstants.M, Compressibility = balanceGasConstants.Z, MolarFraction = 1.0 - totalNominalImpurities, IsBalanceGas = true });
+        }
+        else if (inputUnitType == "Volume")
+        {
+            if (totalNominalImpurities >= 1.0) { errorMessage = "Сумма объемных долей примесей должна быть меньше 1.0"; results = null; return; }
+            var balanceInput = new GasCalculationResult { Name = balanceGasConstants.Name, MolarMass = balanceGasConstants.M, Compressibility = balanceGasConstants.Z, MolarFraction = 1.0 - totalNominalImpurities, IsBalanceGas = true };
+            var allInputs = new List<GasCalculationResult>(rawInputs) { balanceInput };
+
+            double sumOdOverZ = allInputs.Sum(r => r.MolarFraction / r.Compressibility);
+            foreach (var item in allInputs)
+            {
+                localResults.Add(new GasCalculationResult { Name = item.Name, MolarMass = item.MolarMass, Compressibility = item.Compressibility, MolarFraction = Math.Round((item.MolarFraction / item.Compressibility) / sumOdOverZ, 6), IsBalanceGas = item.IsBalanceGas });
+            }
+        }
+        else if (inputUnitType == "Mass")
+        {
+            if (totalNominalImpurities >= 1.0) { errorMessage = "Сумма массовых долей примесей должна быть меньше 1.0"; results = null; return; }
+            var balanceInput = new GasCalculationResult { Name = balanceGasConstants.Name, MolarMass = balanceGasConstants.M, Compressibility = balanceGasConstants.Z, MolarFraction = 1.0 - totalNominalImpurities, IsBalanceGas = true };
+            var allInputs = new List<GasCalculationResult>(rawInputs) { balanceInput };
+
+            double sumWOverM = allInputs.Sum(r => r.MolarFraction / r.MolarMass);
+            foreach (var item in allInputs)
+            {
+                localResults.Add(new GasCalculationResult { Name = item.Name, MolarMass = item.MolarMass, Compressibility = item.Compressibility, MolarFraction = Math.Round((item.MolarFraction / item.MolarMass) / sumWOverM, 6), IsBalanceGas = item.IsBalanceGas });
+            }
+        }
+        else if (inputUnitType == "Concentration")
+        {
+            foreach (var item in rawInputs)
+            {
+                double computedMolarFraction = (item.MolarFraction * 24.02) / (item.MolarMass * 100000.0);
+                localResults.Add(new GasCalculationResult { Name = item.Name, MolarMass = item.MolarMass, Compressibility = item.Compressibility, MolarFraction = Math.Round(computedMolarFraction, 6), IsBalanceGas = false });
+            }
+
+            double sumComputedMolarImpurities = localResults.Sum(r => r.MolarFraction);
+            if (sumComputedMolarImpurities >= 1.0) { errorMessage = "Рассчитанные молярные доли примесей превысили 1.0! Проверьте корректность введённых мг/м³."; results = null; return; }
+
+            localResults.Add(new GasCalculationResult { Name = balanceGasConstants.Name, MolarMass = balanceGasConstants.M, Compressibility = balanceGasConstants.Z, MolarFraction = Math.Round(1.0 - sumComputedMolarImpurities, 6), IsBalanceGas = true });
+        }
+
+        var balanceRes = localResults.First(r => r.IsBalanceGas);
+        double totalMolarWeight = localResults.Sum(r => r.MolarFraction * r.MolarMass);
+        double totalZFactor = localResults.Sum(r => r.MolarFraction * r.Compressibility);
+
+        foreach (var res in localResults.Where(r => !r.IsBalanceGas))
+        {
+            res.MassFraction = Math.Round((res.MolarFraction * res.MolarMass) / totalMolarWeight, 6);
+            res.VolumeFraction = Math.Round((res.MolarFraction * res.Compressibility) / totalZFactor, 6);
+
+            double molarPercent = res.MolarFraction * 100.0;
+            res.MassConcentration = Math.Round((molarPercent * res.MolarMass * 1000.0) / 24.04, 0);
+        }
+
+        double sumMassImpurities = localResults.Where(r => !r.IsBalanceGas).Sum(r => r.MassFraction);
+        double sumVolumeImpurities = localResults.Where(r => !r.IsBalanceGas).Sum(r => r.VolumeFraction);
+
+        balanceRes.MassFraction = Math.Round(1.0 - sumMassImpurities, 6);
+        balanceRes.VolumeFraction = Math.Round(1.0 - sumVolumeImpurities, 6);
+
+        double balanceMolarPercent = balanceRes.MolarFraction * 100.0;
+        balanceRes.MassConcentration = Math.Round((balanceMolarPercent * balanceRes.MolarMass * 1000.0) / 24.04, 0);
+
+        results = localResults;
+    }
+
+    public class ManualComponentInput
+    {
+        public int SelectedGasId { get; set; } = 0;
+        public double Nominal { get; set; }
+    }
+}

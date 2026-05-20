@@ -1,0 +1,321 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "GasCalculatorApi",
+    "version": "1.0"
+  },
+  "paths": {
+    "/api/GasCalculator/mixtures": {
+      "get": {
+        "tags": [
+          "GasCalculator"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Mixture"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Mixture"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Mixture"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/GasCalculator/calculate/{id}": {
+      "get": {
+        "tags": [
+          "GasCalculator"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GasCalculationResult"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GasCalculationResult"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GasCalculationResult"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/GasCalculator/gases": {
+      "get": {
+        "tags": [
+          "GasCalculator"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Gas"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Gas"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Gas"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/GasCalculator/save-mixture": {
+      "post": {
+        "tags": [
+          "GasCalculator"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMixtureRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMixtureRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMixtureRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Gas": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "m": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          },
+          "mixtureItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MixtureItem"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "GasCalculationResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "molarMass": {
+            "type": "number",
+            "format": "double"
+          },
+          "compressibility": {
+            "type": "number",
+            "format": "double"
+          },
+          "molarFraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "volumeFraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "massFraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "massConcentration": {
+            "type": "number",
+            "format": "double"
+          },
+          "isBalanceGas": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Mixture": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "pressure": {
+            "type": "number",
+            "format": "double"
+          },
+          "volume": {
+            "type": "number",
+            "format": "double"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MixtureItem"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MixtureItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mixtureId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mixture": {
+            "$ref": "#/components/schemas/Mixture"
+          },
+          "gasId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gas": {
+            "$ref": "#/components/schemas/Gas"
+          },
+          "nominal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "isBalanceGas": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveMixtureRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "pressure": {
+            "type": "number",
+            "format": "double"
+          },
+          "volume": {
+            "type": "number",
+            "format": "double"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GasCalculationResult"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
